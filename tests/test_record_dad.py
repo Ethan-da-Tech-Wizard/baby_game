@@ -1,12 +1,9 @@
-# ==============================================================================
-# Program: test_record_dad.py
-# Programmer: Ethan-da-Tech-Wizard
-# Last Modified: November 18, 2026
-# Purpose: Automated regression test suite for voice studio audio signal processing.
-#          Generates synthetic PCM waveforms containing tone bursts and calibrated silence,
-#          validates pause-detection and segmentation algorithms, and verifies WAV output
-#          integrity without requiring live microphone hardware.
-# ============================================================================== 
+"""
+Program: test_record_dad.py
+Programmer: Ethan Kilmer
+Last Modified: 11/18/2026
+Purpose: Automated regression test suite for voice studio audio signal processing.
+"""
 import unittest
 import math
 import struct
