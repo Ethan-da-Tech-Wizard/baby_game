@@ -1112,3 +1112,17 @@ init() {
 // Global Audio Singleton
 // Global singleton shared with effects.js, anime.js and keys.js through window.audioEngine.
 window.audioEngine = new SoundEngine();
+
+// Wire 1-click "🎙️ Hear Dad's Voice" HUD button so Dad's Voice is always 1 tap away to test/hear
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('btn-dad-test');
+  if (btn) {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.audioEngine.ensureContext();
+      window.audioEngine._letterIntroPlayed = window.audioEngine._letterIntroPlayed || {};
+      window.audioEngine._letterIntroPlayed['KeyA'] = false; // always play "A is for... Apple!"
+      window.audioEngine.speakWord('APPLE', 'KeyA', 0);
+    });
+  }
+});
