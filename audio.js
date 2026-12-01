@@ -44,15 +44,22 @@ class SoundEngine {
 
     // Empty object (not null) so lookups like manifest[key] are always safe before the fetch completes.
     this.dadVoiceManifest = {};
+    this.voiceBufferCache = new Map();
+    this.voiceFetchInFlight = new Map();
+    this.activeVoiceNodes = [];
+    this._voiceGen = 0;
     // Fetch the optional voice-clip manifest right away; failure is fine (speech synthesis is the fallback).
     this.loadDadManifest();
   }
 
   // Load audio/dad/manifest.json: { 'KeyA_1': 'path.mp3', 'KeyA_intro': ..., ... }. On success the
-  // HUD badge shows how many clips exist; any error leaves the manifest empty.
+  // HUD badge shows how many clips exist; any error retries once before leaving the manifest empty.
   loadDadManifest() {
-    fetch('audio/dad/manifest.json')
-      .then(res => res.json())
+    fetch('audio/dad/manifest.json', { cache: 'no-cache' })
+      .then(res => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
       .then(data => {
         this.dadVoiceManifest = data || {};
         const count = Object.keys(this.dadVoiceManifest).length;
@@ -65,7 +72,21 @@ class SoundEngine {
         }
       })
       .catch(() => {
-        this.dadVoiceManifest = {};
+        setTimeout(() => {
+          fetch('audio/dad/manifest.json', { cache: 'no-cache' })
+            .then(r => r.ok ? r.json() : {})
+            .then(d => {
+              if (d && Object.keys(d).length > 0) {
+                this.dadVoiceManifest = d;
+                const badge = document.getElementById('dad-badge');
+                if (badge) {
+                  badge.innerText = `🎙️ Dad's Voice: ${Object.keys(d).length} Clips!`;
+                  badge.classList.add('active');
+                }
+              }
+            })
+            .catch(() => {});
+        }, 1500);
       });
   }
 
@@ -921,20 +942,21 @@ init() {
   }
 
   // ==========================================
-  // 🗣️ TODDLER SPEECH / DAD VOICE ENGINE
+  // 🗣️ TODDLER SPEECH / SMOOTH DAD VOICE ENGINE (Web Audio API)
   // ==========================================
-  // Say a word aloud. Preference order:
-  //   1. A recorded Dad-voice clip: manifest key '<code>_<n>' (n = cycle index + 1), else '<code>'.
-  //   2. Optionally preceded by the '<code>_intro' clip ('A is for...'): always the first time for a key,
-  //      then 55% of the time afterwards.
-  //   3. Browser speech synthesis (playSpeechSynthFallback) if no clip exists or playback fails.
-  // Any voice still playing is stopped first so words never overlap.
-  // `text` is what the child sees on the banner; keyCode and cycleIdx pick which recorded clip matches it (see manifest naming above).
-  speakWord(text, keyCode, cycleIdx = 0) {
-    if (this.isMuted) return;
-
-    // Stop previous voice playback if still speaking
-    // Without stopping the previous clip, mashing keys would stack voices into noise; a toddler presses many keys per second.
+  _stopActiveVoiceSmooth() {
+    if (this.ctx && this.activeVoiceNodes && this.activeVoiceNodes.length > 0) {
+      const now = this.ctx.currentTime;
+      for (const item of this.activeVoiceNodes) {
+        try {
+          item.gain.gain.cancelScheduledValues(now);
+          item.gain.gain.setValueAtTime(Math.max(0.0001, item.gain.gain.value), now);
+          item.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
+          item.src.stop(now + 0.035);
+        } catch (e) {}
+      }
+      this.activeVoiceNodes = [];
+    }
     if (this.currentVoiceAudio) {
       try {
         this.currentVoiceAudio.pause();
@@ -942,65 +964,117 @@ init() {
       } catch (e) {}
       this.currentVoiceAudio = null;
     }
+  }
 
-    // Check if Dad's custom voice file is recorded for this specific cycle word or general key!
-    // Specific per-variant clip first, then the key-wide clip.
-    // Manifest keys: KeyA_1 / KeyA_2 / KeyA_3 for the three words of a letter, KeyA for a single clip, KeyA_intro for "A is for...".
+  _trimSilenceBounds(audioBuffer) {
+    const data = audioBuffer.getChannelData(0);
+    const sr = audioBuffer.sampleRate;
+    const len = data.length;
+    const threshold = 0.008; // ~-42 dB
+    let start = 0;
+    let end = len - 1;
+    while (start < len && Math.abs(data[start]) < threshold) start++;
+    while (end > start && Math.abs(data[end]) < threshold) end--;
+    if (end - start < Math.floor(sr * 0.05)) {
+      return { offset: 0, duration: audioBuffer.duration };
+    }
+    const padSamples = Math.floor(sr * 0.018);
+    const s = Math.max(0, start - padSamples);
+    const e = Math.min(len, end + padSamples);
+    return { offset: s / sr, duration: Math.max(0.05, (e - s) / sr) };
+  }
+
+  async _loadVoiceBuffer(clipPath) {
+    if (!clipPath) return null;
+    if (this.voiceBufferCache.has(clipPath)) return this.voiceBufferCache.get(clipPath);
+    if (this.voiceFetchInFlight.has(clipPath)) return this.voiceFetchInFlight.get(clipPath);
+    this.ensureContext();
+    const promise = fetch(clipPath)
+      .then(res => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.arrayBuffer();
+      })
+      .then(arr => this.ctx.decodeAudioData(arr))
+      .then(buf => {
+        const bounds = this._trimSilenceBounds(buf);
+        const entry = { buffer: buf, offset: bounds.offset, duration: bounds.duration };
+        this.voiceBufferCache.set(clipPath, entry);
+        this.voiceFetchInFlight.delete(clipPath);
+        return entry;
+      })
+      .catch(() => {
+        this.voiceFetchInFlight.delete(clipPath);
+        return null;
+      });
+    this.voiceFetchInFlight.set(clipPath, promise);
+    return promise;
+  }
+
+  _scheduleBuffer(entry, startTime) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = entry.buffer;
+    const gain = this.ctx.createGain();
+    const fadeIn = Math.min(0.016, entry.duration * 0.2);
+    const fadeOut = Math.min(0.028, entry.duration * 0.25);
+    const peak = Math.max(0.15, Math.min(1.0, this.volumeLevel * 1.15));
+
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(peak, startTime + fadeIn);
+    gain.gain.setValueAtTime(peak, Math.max(startTime + fadeIn, startTime + entry.duration - fadeOut));
+    gain.gain.linearRampToValueAtTime(0.0001, startTime + entry.duration);
+
+    src.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(startTime, entry.offset, entry.duration);
+
+    const nodeRef = { src, gain };
+    this.activeVoiceNodes.push(nodeRef);
+    src.onended = () => {
+      const idx = this.activeVoiceNodes.indexOf(nodeRef);
+      if (idx !== -1) this.activeVoiceNodes.splice(idx, 1);
+    };
+    return startTime + entry.duration;
+  }
+
+  speakWord(text, keyCode, cycleIdx = 0) {
+    if (this.isMuted) return;
+    this.ensureContext();
+    this._stopActiveVoiceSmooth();
+    const myGen = ++this._voiceGen;
+
     const partKey = `${keyCode}_${cycleIdx + 1}`;
     const clipPath = (this.dadVoiceManifest && this.dadVoiceManifest[partKey]) ||
                      (this.dadVoiceManifest && this.dadVoiceManifest[keyCode]);
     const introPath = this.dadVoiceManifest && this.dadVoiceManifest[`${keyCode}_intro`];
 
-    // "Letter is for..." Phonics logic:
-    // User requested: sometimes say "A is for..." before the word so that
-    // all variants (Apple, Aerodactyl, Astronaut) experience "the letter is for"
-    // Lazily created record of which keys have already had their intro played.
     if (!this._letterIntroPlayed) this._letterIntroPlayed = {};
-
-    // The intro always plays on a key's first press, then only about half the time so repeated presses do not become tiresome.
     const shouldPlayIntro = !!introPath && (!this._letterIntroPlayed[keyCode] || Math.random() < 0.55);
     this._letterIntroPlayed[keyCode] = true;
 
-    if (clipPath) {
-      try {
-        if (shouldPlayIntro) {
-          const introAudio = new Audio(introPath);
-          introAudio.volume = this.volumeLevel;
-          this.currentVoiceAudio = introAudio;
-
-          // Chain: when the intro clip ends, play the word clip (errors ignored).
-          // Chained with onended rather than played together so the intro and the word never overlap.
-          introAudio.onended = () => {
-            try {
-              const wordAudio = new Audio(clipPath);
-              wordAudio.volume = this.volumeLevel;
-              this.currentVoiceAudio = wordAudio;
-              wordAudio.play().catch(() => {});
-            } catch (e) {}
-          };
-
-          // play() rejects when autoplay is blocked or the file is missing; the word clip is tried directly, and if that also fails speech synthesis takes over.
-          introAudio.play().catch(() => {
-            // Fallback directly to the word clip
-            const wordAudio = new Audio(clipPath);
-            wordAudio.volume = this.volumeLevel;
-            this.currentVoiceAudio = wordAudio;
-            wordAudio.play().catch(() => this.playSpeechSynthFallback(text, keyCode));
-          });
-          return;
-        } else {
-          const wordAudio = new Audio(clipPath);
-          wordAudio.volume = this.volumeLevel;
-          this.currentVoiceAudio = wordAudio;
-          wordAudio.play().catch(() => {
-            // Reached when there is no clip, or setting one up threw: the child still hears the word.
-            this.playSpeechSynthFallback(text, keyCode);
-          });
+    if (clipPath && this.ctx) {
+      const pWord = this._loadVoiceBuffer(clipPath);
+      const pIntro = shouldPlayIntro ? this._loadVoiceBuffer(introPath) : Promise.resolve(null);
+      Promise.all([pIntro, pWord]).then(([introEntry, wordEntry]) => {
+        if (this.isMuted || myGen !== this._voiceGen) return;
+        if (!wordEntry) {
+          this.playSpeechSynthFallback(text, keyCode);
           return;
         }
-      } catch (e) {
-        // Fall back to synth
-      }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        let cursor = this.ctx.currentTime + 0.01;
+        if (introEntry) {
+          const introEnd = this._scheduleBuffer(introEntry, cursor);
+          cursor = introEnd + 0.025;
+        }
+        this._scheduleBuffer(wordEntry, cursor);
+      }).catch(() => {
+        if (myGen === this._voiceGen) {
+          this.playSpeechSynthFallback(text, keyCode);
+        }
+      });
+      return;
     }
 
     this.playSpeechSynthFallback(text, keyCode);

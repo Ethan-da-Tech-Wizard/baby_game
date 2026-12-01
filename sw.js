@@ -8,7 +8,7 @@
 // ============================================================================== 
 // Cache name doubles as the version: bump the suffix whenever any cached asset changes so the
 // activate handler discards the old cache and clients re-download everything.
-const CACHE_NAME = 'baby-game-v3';
+const CACHE_NAME = 'baby-game-v4';
 // App shell precached at install so the game works fully offline (code, styles, manifest, icon, the
 // Dad-voice manifest and the Pokemon sprites that the key map references).
 const ASSETS = [
