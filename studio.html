@@ -9,18 +9,15 @@ Purpose: Interactive animation and voice recording studio interface for Baby Gam
 
 <!-- File role: a parent-facing helper page, opened from the Studio button in index.html. It is not part of the toddler game loop and loads none of the game scripts. -->
 <!-- It shows the Pokemon artwork, how many of Dad's voice clips exist (audio/dad/manifest.json, written by record_dad.py), and a sample of the key cycles. -->
-<!-- Self-contained: styles and script are inline so the page works from a service-worker cache with no extra requests. No network is needed except the optional web fonts. -->
+<!-- Self-contained: styles and script are inline so the page works from a service-worker cache with zero third-party network requests. -->
 
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'">
   <title>🎨 Baby Game Animation & Voice Studio</title>
-  <!-- Same Google Fonts dependency as index.html; system fonts are the fallback. -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;900&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
   <!-- Page-local styles (this page does not use styles.css). Layout is a two-column grid that collapses to one column under 900px. -->
   <!-- Panel styling system: one dark gradient page, translucent "glass" panels (.panel), and three accent colours from :root. Everything below is scoped to this page only. -->
   <style>
@@ -38,7 +35,7 @@ Purpose: Interactive animation and voice recording studio interface for Baby Gam
     body {
       background: radial-gradient(circle at top, #1e1145, #080314);
       color: #fff;
-      font-family: 'Nunito', system-ui, sans-serif;
+      font-family: 'Fredoka', 'Nunito', 'Quicksand', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, sans-serif;
       padding: 24px;
       min-height: 100vh;
     }
@@ -51,7 +48,7 @@ Purpose: Interactive animation and voice recording studio interface for Baby Gam
       border-bottom: 2px solid rgba(255, 255, 255, 0.1);
     }
     h1 {
-      font-family: 'Fredoka', cursive;
+      font-family: 'Fredoka', 'Nunito', 'Quicksand', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, sans-serif;
       font-size: 2.2rem;
       color: var(--accent);
       text-shadow: 0 0 20px rgba(255, 236, 61, 0.4);
@@ -84,7 +81,7 @@ Purpose: Interactive animation and voice recording studio interface for Baby Gam
       backdrop-filter: blur(12px);
     }
     h2 {
-      font-family: 'Fredoka', cursive;
+      font-family: 'Fredoka', 'Nunito', 'Quicksand', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, sans-serif;
       font-size: 1.5rem;
       margin-bottom: 16px;
       color: var(--secondary);

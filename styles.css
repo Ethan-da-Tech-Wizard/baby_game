@@ -32,7 +32,7 @@ html, body {
   height: 100vh;
   overflow: hidden;
   background-color: #0d0e15;
-  font-family: 'Fredoka', 'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: 'Fredoka', 'Nunito', 'Quicksand', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, sans-serif;
   touch-action: none;
 }
 
@@ -174,7 +174,7 @@ body.shake-quake {
 
 /* Huge outlined letter; sizes use clamp() so they scale with screen width within limits. */
 #splash-letter {
-  font-family: 'Fredoka', 'Nunito', 'Segoe UI', Arial, sans-serif;
+  font-family: 'Fredoka', 'Nunito', 'Quicksand', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, sans-serif;
   font-size: clamp(6.5rem, 18vw, 15rem);
   font-weight: 900;
   color: #ffffff;
@@ -222,7 +222,7 @@ body.shake-quake {
 
 /* Dark translucent pill with a white border so the word is readable on any background; uppercase because the words are spoken and shown as capitals for early readers. */
 #splash-word {
-  font-family: 'Fredoka', 'Nunito', 'Segoe UI', Arial, sans-serif;
+  font-family: 'Fredoka', 'Nunito', 'Quicksand', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, sans-serif;
   font-size: clamp(2rem, 5vw, 4.2rem);
   font-weight: 900;
   color: #ffec3d;

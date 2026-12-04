@@ -13,11 +13,8 @@ Purpose: Chromebook toddler sensory playground web interface. Organizes high-con
   <meta charset="UTF-8">
   <!-- user-scalable=no and fixed zoom stop pinch-zoom so a toddler cannot accidentally zoom the play surface. -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0, minimum-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'">
   <title>👶 Baby Game - Chromebook Toddler Sensory Playground</title>
-  <!-- Fonts are loaded from Google Fonts (needs network on first load). styles.css falls back to Nunito, Segoe UI and system fonts, so the game still works offline without them. -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;900&family=Nunito:wght@800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <!-- PWA manifest + theme colour + app-capable meta tags let the game install as a full-screen Chromebook app. -->
   <link rel="manifest" href="manifest.json">

@@ -1,0 +1,106 @@
+name: Security & Syntax CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify zero external script/link CDN URLs and strict CSP in HTML
+        run: |
+          python3 - <<'EOF'
+          import re
+          import sys
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          html_files = ["index.html", "studio.html"]
+          errors = []
+          external_url_re = re.compile(r"^https?://", re.IGNORECASE)
+          google_fonts_re = re.compile(r"fonts\.googleapis\.com|fonts\.gstatic\.com", re.IGNORECASE)
+
+          class SecurityHTMLParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.external_tags = []
+                  self.has_csp = False
+
+              def handle_starttag(self, tag, attrs):
+                  tag_l = tag.lower()
+                  attr_map = {k.lower(): (v or "") for k, v in attrs}
+                  if tag_l in ("script", "link"):
+                      for key in ("src", "href"):
+                          val = attr_map.get(key, "").strip()
+                          if external_url_re.match(val):
+                              self.external_tags.append((tag_l, key, val))
+                  elif tag_l == "meta":
+                      if attr_map.get("http-equiv", "").strip().lower() == "content-security-policy":
+                          if attr_map.get("content", "").strip():
+                              self.has_csp = True
+
+          for name in html_files:
+              path = Path(name)
+              if not path.is_file():
+                  errors.append(f"Missing required HTML file: {name}")
+                  continue
+              content = path.read_text(encoding="utf-8")
+              parser = SecurityHTMLParser()
+              parser.feed(content)
+
+              if parser.external_tags:
+                  errors.append(f"{name}: external http(s) <script>/<link> tag found: {parser.external_tags}")
+
+              if google_fonts_re.search(content):
+                  errors.append(f"{name}: external Google Fonts reference found")
+
+              if not parser.has_csp:
+                  errors.append(f"{name}: missing Content-Security-Policy <meta> tag")
+
+          if errors:
+              for err in errors:
+                  print(f"ERROR: {err}", file=sys.stderr)
+              sys.exit(1)
+
+          print("PASS: HTML offline/CSP checks succeeded for index.html and studio.html")
+          EOF
+
+      - name: Check Python scripts with py_compile
+        run: |
+          mapfile -t py_files < <(find . -type f -name '*.py' -not -path './.git/*')
+          if [ "${#py_files[@]}" -gt 0 ]; then
+            python3 -m py_compile "${py_files[@]}"
+            echo "PASS: py_compile succeeded for ${#py_files[@]} Python file(s)"
+          else
+            echo "SKIP: No Python files found"
+          fi
+
+      - name: Check JavaScript files with node --check
+        run: |
+          mapfile -t js_files < <(find . -type f -name '*.js' -not -path './.git/*')
+          if [ "${#js_files[@]}" -gt 0 ]; then
+            for f in "${js_files[@]}"; do
+              node --check "$f"
+            done
+            echo "PASS: node --check succeeded for ${#js_files[@]} JavaScript file(s)"
+          else
+            echo "SKIP: No JavaScript files found"
+          fi
