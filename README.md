@@ -1,8 +1,12 @@
 # 👶 Baby Game: The Ultimate Chromebook Toddler Sensory Playground
 
+[![Security & Syntax CI](https://github.com/Ethan-da-Tech-Wizard/baby_game/actions/workflows/ci.yml/badge.svg)](https://github.com/Ethan-da-Tech-Wizard/baby_game/actions/workflows/ci.yml)
+
 A responsive, high-energy, sensory web game tailored specifically for toddlers (aged 1–4) running on Chrome OS Chromebooks (as well as Linux, Mac, and Windows).
 
 Every single key on the keyboard does something drastically different across the entire screen!
+
+![Baby Game live application start screen](assets/live-app-screenshot.png)
 
 ---
 
